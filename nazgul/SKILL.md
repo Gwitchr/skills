@@ -5,7 +5,7 @@ description: Report every coding-agent session to a shared "report repo" on GitH
 
 # nazgul
 
-nazgul turns the end of an agent session into a message in a git repo and a wait for an answer. A Stop hook asks the agent to write a short report and runs `report.sh`, which commits it to a report repo through the GitHub API. The hook then polls the session's thread for a reply: `stop` ends the session, and `wait-for-owner` ends it with a note that the owner has to decide. `continue` is shown to the user and the session ends, unless `auto_continue` is `true`, in which case the reply is the agent's next instructions. A reply is acted on only when the commit that wrote it is from a login in `reply_authors`. The skill names no owner, repo or project. The report repo is chosen when `config.sh` runs, and it lives only in the user's config. Nothing is committed and nothing appears in `git status`: the skill, its config and its hooks live in the user's home folder, and a repo's state lives in its git common dir.
+nazgul turns the end of an agent session into a message in a git repo and a wait for an answer. A Stop hook asks the agent to write a short report and runs `report.sh`, which commits it to a report repo through the GitHub API. The hook then polls the session's thread for a reply: `stop` ends the session, and `wait-for-owner` ends it with a note that the owner has to decide. `continue` is shown to the user and the session ends, unless `auto_continue` is in effect (see Security), in which case the agent resumes with the reply as a fenced follow-up request. A reply is acted on only when the commit that wrote it is from a login in `reply_authors`. The skill names no owner, repo or project. The report repo is chosen when `config.sh` runs, and it lives only in the user's config. Nothing is committed and nothing appears in `git status`: the skill, its config and its hooks live in the user's home folder, and a repo's state lives in its git common dir.
 
 TRIGGER when: the user wants agent sessions reported to a repo, wants to answer an agent through a file in a repo, asks to install, configure, test or debug nazgul, or a Stop hook reason starts with `nazgul:`.
 
@@ -20,7 +20,7 @@ TRIGGER when: the user wants agent sessions reported to a repo, wants to answer 
 The agent runs these steps. Each one is safe to repeat.
 
 1. Keep the skill outside every repo, for example at `~/.agents/skills/nazgul/`. Tools that read `~/.agents/skills` find it there; Claude Code reads `~/.claude/skills`, so link it: `ln -s ~/.agents/skills/nazgul ~/.claude/skills/nazgul`. `install.sh` refuses a skill that sits inside a work tree of the repo it enrolls.
-2. Ask the user which repo receives the reports (`owner/repo`) and which GitHub logins may answer (`reply_authors`). Leave `auto_continue` off unless they ask for a continue reply to steer the agent. Then run `bash <skill>/scripts/config.sh --repo <owner/repo> --reply-authors <login>,<login>`. Add `--auto-continue true` only when they want that. Add `--require-verified true` only when replies come from signed commits (see Security); replies pushed with a personal token are unsigned and would be ignored. Add `--speak true` only when the user opts in to spoken notifications on macOS. From a terminal, `config.sh` with no flags asks for the repo and the skip paths; the reply and speech settings change only when their flags are passed. It writes only `~/.config/nazgul/config` (mode 600). Add `--skip-paths <dir:dir>` for folders where nazgul must do nothing.
+2. Ask the user which repo receives the reports (`owner/repo`) and which GitHub logins may answer (`reply_authors`). Leave `auto_continue` off unless they ask for a continue reply to steer the agent. Then run `bash <skill>/scripts/config.sh --repo <owner/repo> --reply-authors <login>,<login>`. Add `--auto-continue true` only when they want that, and then always add `--require-verified true` too: signed replies are the supported setup for `auto_continue`, and `auto_continue` takes effect only with `require_verified` on. Before turning it on, make sure every responder commits signed replies (see [Signed replies](#signed-replies)); an unsigned reply, such as a contents-API `PUT` made with a personal token, is ignored once it is on. `--auto-continue-unverified true` is a discouraged escape hatch for responders that cannot sign yet: offer it only after telling the user the tradeoff in Security and confirming that only the `reply_authors` accounts can push to the report repo, and switch back to signed replies as soon as they can. Add `--speak true` only when the user opts in to spoken notifications on macOS. From a terminal, `config.sh` with no flags asks for the repo and the skip paths; the reply and speech settings change only when their flags are passed. It writes only `~/.config/nazgul/config` (mode 600). Add `--skip-paths <dir:dir>` for folders where nazgul must do nothing.
 3. From any worktree of the repo, or from a bare repo itself, run `bash <skill>/scripts/install.sh --enroll`. Ask the user for a project slug first when the repo name is not what they want under `projects/`, and pass it as `--slug <slug>`. It adds the repo to the config, writes the user-level hooks below, and prints the trust steps.
 4. Tell the user the trust steps it printed. Codex runs a new hook only after the user trusts it; Grok runs user hooks only in folders the user trusts.
 5. Check with `bash <skill>/scripts/config.sh --show`. It lists the enrolled repos, and its last lines say whether nazgul is on in this folder and why not.
@@ -112,8 +112,8 @@ The file body is read only after the commit passes. Anything else is ignored, wi
 
 | Action | What happens |
 |---|---|
-| `continue`, `auto_continue` false (the default) | The session ends. The body is shown to the user. It is not the agent's next instructions. |
-| `continue`, `auto_continue` true | The Stop hook blocks with the body as its reason, and the agent resumes with it. The reason starts `nazgul: reply 002 from <login> ... says continue (round 1 of 3)`. When the agent finishes, the hook asks for the next report. |
+| `continue`, `auto_continue` off or held (the default) | The session ends. The body is shown to the user. It is not the agent's next instructions. `auto_continue` is held when replies are not verified and `auto_continue_unverified` is off. |
+| `continue`, `auto_continue` in effect | The Stop hook blocks with the body, between `<<<nazgul-reply NNN` and `nazgul-reply NNN>>>` markers, as its reason, and the agent resumes with it as a follow-up request within the session's task. It cannot widen the task, grant permissions or ask for secrets, and anything that needed the user's approval still does. The reason starts `nazgul: reply 002 from <login> ... says continue (round 1 of 3)`. When the agent finishes, the hook asks for the next report. |
 | `stop` | The session ends and shows the body. |
 | `wait-for-owner` | The session ends and says the owner has to decide. |
 | no reply, or none that pass | After 5 checks 2 minutes apart, the session ends and the thread stays open. With no `reply_authors`, the session ends at once. |
@@ -143,7 +143,8 @@ A resumed session keeps its thread and writes the next number. A new session sta
 - The secret scan runs before every push and refuses on a hit.
 - Network and auth errors warn on stderr and exit 0, so the session always ends normally.
 - Loop guard: when `stop_hook_active` is set and nazgul did not cause the continuation, the hook does nothing. A session gets at most `max_rounds` continue rounds (default 3) when `auto_continue` is on; after that it still reports but stops waiting.
-- A reply file is read only after its commit passes `reply_authors` and, by default, verification. The body of a file that fails is not read.
+- A reply file is read only after its commit passes `reply_authors` and, when `require_verified` is on, verification. The body of a file that fails is not read.
+- An unverified reply never steers the agent unless the discouraged `auto_continue_unverified` is `true`.
 
 ## Configuration
 
@@ -167,7 +168,8 @@ slug=<slug>        # optional; default: the repo name without .git
 | `skip_paths` | top | empty | Colon-separated folders where nazgul does nothing, enrolled or not |
 | `reply_authors` | top | empty | Comma-separated GitHub logins. A reply counts only when the commit that last wrote it has one of these as `author.login`. Empty: no reply is acted on. |
 | `auto_continue` | top | false | `true`: a continue reply is the agent's next instructions. Any other value, including unset: the reply is shown to the user and the session ends. |
-| `require_verified` | top | false | `true`: the commit also has to be verified, with the signature belonging to the author or `web-flow`. Use it only when replies come from signed commits. Any other value: an allowlisted author on an unsigned commit is accepted. See Security. |
+| `auto_continue_unverified` | top | false | Discouraged escape hatch. `true`: let `auto_continue` act on unverified (unsigned) replies. Prefer signed replies with `require_verified=true`; set this only while a responder cannot sign yet and push access to the report repo is limited to the `reply_authors` accounts. Any other value: with `require_verified` off, a continue reply is shown, not acted on. |
+| `require_verified` | top | false | `true`: the commit also has to be verified, with the signature belonging to the author or `web-flow`. Recommended, and required for `auto_continue` to take effect. Any other value: an allowlisted author on an unsigned commit is accepted for `stop`, `wait-for-owner` and shown `continue` replies. See [Signed replies](#signed-replies). |
 | `speak` | top | false | `true`: on macOS, use `say` to announce a successfully posted report and an accepted reply. Alerts use fixed text and run in the background; they never read report or reply content aloud. Enable with `config.sh --speak true`, disable with `config.sh --speak false`. Other systems remain silent. |
 | `max_rounds` | top or project | 3 | Continue rounds per session when `auto_continue` is on; the project value wins |
 | `poll_tries` | top | 5 | Checks per wait |
@@ -192,13 +194,35 @@ What leaves the machine. The report (the one-line summary and the five sections)
 
 Who can reply. Anyone who can push to that repo can add a file. nazgul acts on it only when `reply_authors` lists the GitHub login on the commit that last wrote the file, and, when `require_verified` is `true`, GitHub reports that commit verified, with the signature belonging to that login or to GitHub (`web-flow`). The `from:` line is not a check. With no `reply_authors`, the report is still pushed and no reply is read or acted on.
 
-`auto_continue` is off by default. A continue reply is shown to the user and the session ends. It is the agent's next instructions only when `auto_continue` is `true`.
+`auto_continue` is off by default. A continue reply is shown to the user and the session ends. It steers the agent only when `auto_continue` is `true` and either `require_verified` is `true` or the user also set `auto_continue_unverified=true`. Even then the body arrives fenced, as a follow-up request inside the session's task, never as system or user instructions.
 
 Hooks. The Stop hooks and the Oh My Pi handler are user-level, so they load in every session. They exit without reading or writing when the repo is not enrolled, the folder is a skip path, no report repo is set, or `NAZGUL_OFF=1`. Oh My Pi polls in the background after a session ends; a reply is added to the agent's context only when `auto_continue` is on and the reply passed the checks above.
 
 Unenroll. From the repo, `bash <skill>/scripts/install.sh --unenroll` removes its `[project]` section, the commit-msg backstop, and `<common>/nazgul/`. When that was the last enrolled repo, it removes the user-level hooks too.
 
-Personal tokens and verification. A file created with `PUT /repos/{owner}/{repo}/contents/{path}` by a personal access token (or the user token `gh auth token` returns) is not a verified commit. The commits API reports `verification.verified` false and `verification.reason` `unsigned`, and `author.login` is the token's user. GitHub signs commits made in the web UI, and it signs a contents-API commit made by a GitHub App. It does not sign one made with a user's personal token, because it does not hold that user's signing key. Most agents reply this way, so `require_verified` is off by default and an unsigned commit whose author login is allowlisted is accepted. Turn it on only when every reply comes from a signed commit (the web UI, a GitHub App, or a signing key on the replier's side); with it on, personal-token replies are ignored. What the default gives up: the login comes from the author email GitHub associated with the commit, and anyone who can push to the report repo can set that email, so the allowlist no longer shows who pushed the reply.
+Personal tokens and verification. A file created with `PUT /repos/{owner}/{repo}/contents/{path}` by a personal access token (or the user token `gh auth token` returns) is not a verified commit. The commits API reports `verification.verified` false and `verification.reason` `unsigned`, and `author.login` is the token's user. `require_verified` is off by default so that such replies still work for `stop`, `wait-for-owner` and shown `continue` replies. What that gives up: the login comes from the author email GitHub associated with the commit, and anyone who can push to the report repo can set that email, so the allowlist no longer shows who pushed the reply. That is why `auto_continue` needs `require_verified=true`. `auto_continue_unverified=true` lifts that requirement; it is a discouraged escape hatch, only for a private report repo whose push access is limited to the `reply_authors` accounts.
+
+### Signed replies
+
+A reply passes `require_verified` when GitHub shows its commit as Verified and the signer is the author or GitHub (`web-flow`). Any of these produces one:
+
+- **GraphQL `createCommitOnBranch`** (best for bots that reply through the API). GitHub authors the commit as the token's user, commits it as `web-flow`, and signs it when it supports signing for that token. Check the first reply: the mutation returns `commit { verification { verified } }`, or read `commit.verification` from `gh api repos/<owner>/<repo>/commits/<sha>`. Replace the contents-API `PUT` with:
+
+  ```sh
+  head="$(gh api repos/<owner>/<repo>/git/ref/heads/main --jq .object.sha)"
+  jq -n --arg h "$head" --arg p "<path>/NNN_<responder>.md" --rawfile c reply.md '{
+    query: "mutation($b:CommittableBranch!,$h:GitObjectID!,$m:CommitMessage!,$f:FileChanges!){createCommitOnBranch(input:{branch:$b,expectedHeadOid:$h,message:$m,fileChanges:$f}){commit{oid verification{verified}}}}",
+    variables: {b: {repositoryNameWithOwner: "<owner>/<repo>", branchName: "main"}, h: $h,
+      m: {headline: "<project>: NNN reply from <responder>"}, f: {additions: [{path: $p, contents: ($c | @base64)}]}}
+  }' | gh api graphql --input -
+  ```
+
+  The mutation cannot set a custom author, so do not pass one; the author is the token's user, which has to be in `reply_authors`. When the head moved, it fails instead of overwriting: read the head again and retry with the next free number.
+- **A GitHub App token** (for example a `GITHUB_TOKEN` in Actions): GitHub signs its contents-API and GraphQL commits.
+- **The web UI**: adding the file on github.com makes a commit signed by `web-flow`.
+- **A local signing key**: `git config gpg.format ssh`, `git config user.signingkey <key.pub>`, `git commit -S`, with that key added to the author's GitHub account as a *signing* key (GPG keys work the same way), then a normal push. The commit's author and committer email have to be a verified email on that account.
+
+A contents-API `PUT` with a personal token, a push of an unsigned commit, and a commit whose author email is not linked to a GitHub account (`author.login` empty) never pass.
 
 ## Tools
 

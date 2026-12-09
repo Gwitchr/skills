@@ -4,7 +4,8 @@
 #
 #   config.sh [--repo <owner/repo>] [--skip-paths <dir:dir>] [--max-rounds N]
 #             [--auto-continue true|false] [--reply-authors <logins>]
-#             [--require-verified true|false] [--speak true|false]
+#             [--require-verified true|false] [--auto-continue-unverified true|false]
+#             [--speak true|false]
 #   config.sh --show [--cwd <dir>]
 #
 # From a terminal it asks for the report repo and the skip paths when those flags are absent.
@@ -23,13 +24,13 @@ NZ_SCRIPTS="$(cd "$(dirname "$nz_self")" 2>/dev/null && pwd -P)"
 
 usage() { sed -n '2,14p' "$NZ_SCRIPTS/config.sh" | sed 's/^# \{0,1\}//'; }
 
-repo=""; skip=""; rounds=""; authors=""; auto=""; verified=""; speak=""; cwd="$PWD"; show=0
-set_repo=0; set_skip=0; set_rounds=0; set_authors=0; set_auto=0; set_verified=0; set_speak=0
+repo=""; skip=""; rounds=""; authors=""; auto=""; verified=""; unver=""; speak=""; cwd="$PWD"; show=0
+set_repo=0; set_skip=0; set_rounds=0; set_authors=0; set_auto=0; set_verified=0; set_unver=0; set_speak=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -h|--help) usage; exit 0 ;;
     --show) show=1; shift ;;
-    --repo|--skip-paths|--max-rounds|--auto-continue|--reply-authors|--require-verified|--speak|--cwd)
+    --repo|--skip-paths|--max-rounds|--auto-continue|--reply-authors|--require-verified|--auto-continue-unverified|--speak|--cwd)
       [[ $# -ge 2 ]] || { nz_warn "$1 needs a value"; exit 2; }
       case "$1" in
         --repo) repo="$2"; set_repo=1 ;;
@@ -38,6 +39,7 @@ while [[ $# -gt 0 ]]; do
         --auto-continue) auto="$2"; set_auto=1 ;;
         --reply-authors) authors="$2"; set_authors=1 ;;
         --require-verified) verified="$2"; set_verified=1 ;;
+        --auto-continue-unverified) unver="$2"; set_unver=1 ;;
         --speak) speak="$2"; set_speak=1 ;;
         --cwd) cwd="$2" ;;
       esac
@@ -53,6 +55,7 @@ if [[ $show -eq 1 ]]; then
   printf 'auto continue: %s\n' "$([[ "$(nz_cfg "" auto_continue)" == true ]] && printf true || printf false)"
   printf 'reply authors: %s\n' "$(nz_cfg "" reply_authors)"
   printf 'require verified: %s\n' "$([[ "$(nz_cfg "" require_verified)" == true ]] && printf true || printf false)"
+  printf 'auto continue unverified: %s\n' "$([[ "$(nz_cfg "" auto_continue_unverified)" == true ]] && printf true || printf false)"
   printf 'speak:         %s\n' "$([[ "$(nz_cfg "" speak)" == true ]] && printf true || printf false)"
   printf 'enrolled:\n'
   n=0
@@ -70,7 +73,7 @@ if [[ $show -eq 1 ]]; then
     printf '  branch:      %s\n' "$NZ_BRANCH"
     printf '  max rounds:  %s\n' "$NZ_MAX_ROUNDS"
     printf '  poll:        %s tries, %ss apart\n' "$NZ_POLL_TRIES" "$NZ_POLL_INTERVAL"
-    printf '  auto continue: %s\n' "$NZ_AUTO_CONTINUE"
+    printf '  auto continue: %s%s\n' "$NZ_AUTO_CONTINUE" "$([[ "$NZ_AUTO_CONTINUE_HELD" == true ]] && printf ' (set, but held: replies are not verified and auto_continue_unverified is off)')"
     printf '  reply authors: %s\n' "${NZ_REPLY_AUTHORS:-"(none; replies are not acted on)"}"
     printf '  require verified: %s\n' "$NZ_REQUIRE_VERIFIED"
     printf '  state:       %s\n' "$NZ_STATE"
@@ -115,6 +118,9 @@ fi
 if [[ $set_verified -eq 1 ]]; then
   case "$verified" in true|false) ;; *) nz_warn "--require-verified takes true or false"; exit 2 ;; esac
 fi
+if [[ $set_unver -eq 1 ]]; then
+  case "$unver" in true|false) ;; *) nz_warn "--auto-continue-unverified takes true or false"; exit 2 ;; esac
+fi
 if [[ $set_speak -eq 1 ]]; then
   case "$speak" in true|false) ;; *) nz_warn "--speak takes true or false"; exit 2 ;; esac
 fi
@@ -134,6 +140,13 @@ if [[ $set_auto -eq 1 ]]; then
 fi
 if [[ $set_verified -eq 1 ]]; then
   nz_cfg_edit set "" require_verified "$verified" || { nz_warn "cannot write $NZ_USER_CONFIG"; exit 1; }
+fi
+if [[ $set_unver -eq 1 ]]; then
+  nz_cfg_edit set "" auto_continue_unverified "$unver" || { nz_warn "cannot write $NZ_USER_CONFIG"; exit 1; }
+  if [[ "$unver" == true ]]; then nz_warn "auto_continue_unverified is a discouraged escape hatch: anyone who can push to the report repo can pose as a reply author. Prefer signed replies with --require-verified true (see Signed replies in SKILL.md)."; fi
+fi
+if [[ "$(nz_cfg "" auto_continue)" == true && "$(nz_cfg "" require_verified)" != true && "$(nz_cfg "" auto_continue_unverified)" != true ]]; then
+  nz_warn "auto_continue is on but require_verified is off, so continue replies are shown, not acted on. Run config.sh --require-verified true and have responders commit signed replies (see Signed replies in SKILL.md)."
 fi
 if [[ $set_speak -eq 1 ]]; then
   nz_cfg_edit set "" speak "$speak" || { nz_warn "cannot write $NZ_USER_CONFIG"; exit 1; }

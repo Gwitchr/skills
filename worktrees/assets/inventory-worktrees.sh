@@ -314,7 +314,8 @@ GH_OK=0
 
 # The one place that talks to a forge: a single call per run, filling a tab
 # separated cache of branch, number, state, url, head commit, title. The gsub
-# on the title keeps a tab or a newline in it from breaking the row shape. The
+# on the title turns every control character into a space, so a tab or newline
+# cannot break the row shape and an escape sequence cannot reach the terminal. The
 # --jq expression runs inside gh, which embeds its own jq, so jq is not needed
 # on PATH. It is kept on one line you can paste into a terminal to check by hand.
 fetch_prs() {
@@ -329,13 +330,13 @@ fetch_prs() {
   fi
   slug="$(repo_slug "$(git -C "$REPO_ROOT" remote get-url "$REMOTE" 2>/dev/null || true)")"
   if [ -n "$slug" ]; then
-    "$gh" pr list --state all --limit 500 -R "$slug" --json number,headRefName,state,url,headRefOid,title --jq '.[] | [.headRefName, (.number|tostring), .state, .url, .headRefOid, (.title|gsub("[\\t\\n\\r]"; " "))] | @tsv' > "$PR_CACHE" 2>/dev/null || rc=$?
+    "$gh" pr list --state all --limit 500 -R "$slug" --json number,headRefName,state,url,headRefOid,title --jq '.[] | [.headRefName, (.number|tostring), .state, .url, .headRefOid, (.title|gsub("[[:cntrl:]]"; " "))] | @tsv' > "$PR_CACHE" 2>/dev/null || rc=$?
   else
     cwd="$REPO_ROOT"
     if [ -d "$REPO_ROOT/$DEFAULT_BRANCH" ]; then
       cwd="$REPO_ROOT/$DEFAULT_BRANCH"
     fi
-    (cd "$cwd" && "$gh" pr list --state all --limit 500 --json number,headRefName,state,url,headRefOid,title --jq '.[] | [.headRefName, (.number|tostring), .state, .url, .headRefOid, (.title|gsub("[\\t\\n\\r]"; " "))] | @tsv') > "$PR_CACHE" 2>/dev/null || rc=$?
+    (cd "$cwd" && "$gh" pr list --state all --limit 500 --json number,headRefName,state,url,headRefOid,title --jq '.[] | [.headRefName, (.number|tostring), .state, .url, .headRefOid, (.title|gsub("[[:cntrl:]]"; " "))] | @tsv') > "$PR_CACHE" 2>/dev/null || rc=$?
   fi
   if [ "$rc" -ne 0 ]; then
     echo "inventory-worktrees: gh pr list failed, using git history alone" >&2
@@ -380,7 +381,10 @@ pr_for_branch() {
 # The REASON column: 40 characters at most, the last three of them dots when
 # there was more.
 short() {
-  local text="${1:-}"
+  # Titles and commit subjects are free text from whoever wrote them: drop control
+  # characters so none can reach the terminal as an escape sequence.
+  local text
+  text="$(printf '%s' "${1:-}" | LC_ALL=C tr -d '\000-\037\177')"
   if [ -z "$text" ]; then
     printf -- '-'
   elif [ "${#text}" -le 40 ]; then

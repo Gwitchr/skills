@@ -14,6 +14,8 @@
 #                               instructions. false: it is shown to the user and the session ends.
 #       require_verified=true|false  default false: an allowlisted author is enough. true: the
 #                               commit also has to be one GitHub reports as verified.
+#       auto_continue_unverified=true|false  default false. auto_continue takes effect only when
+#                               require_verified is true, or when this is true.
 #       speak=true|false         default false; speak report and reply alerts on macOS.
 #
 #       [project "/abs/path/to/repo.git"]   one section per enrolled repo, keyed by its git common dir
@@ -217,6 +219,13 @@ nz_load() {
   if [[ "$v" == true ]]; then NZ_AUTO_CONTINUE=true; else NZ_AUTO_CONTINUE=false; fi
   v="$(nz_cfg "" require_verified)" || v=""
   if [[ "$v" == true ]]; then NZ_REQUIRE_VERIFIED=true; else NZ_REQUIRE_VERIFIED=false; fi
+  # An unsigned reply's login comes from an author email anyone with push access can set, so it
+  # steers the agent only when the user opted in to that explicitly. Otherwise it is shown.
+  v="$(nz_cfg "" auto_continue_unverified)" || v=""
+  NZ_AUTO_CONTINUE_HELD=false
+  if [[ "$NZ_AUTO_CONTINUE" == true && "$NZ_REQUIRE_VERIFIED" != true && "$v" != true ]]; then
+    NZ_AUTO_CONTINUE=false; NZ_AUTO_CONTINUE_HELD=true
+  fi
   nz_origin
   return 0
 }

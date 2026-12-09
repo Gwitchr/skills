@@ -157,13 +157,13 @@ arm false responder true
 report_session c-off
 plant c-off continue "Add the off-switch tests."
 out="$(poll_session c-off)"
-ok "continue with auto_continue off is shown and does not steer" '[[ "$(printf "%s" "$out" | jq -r ".decision // empty")" == "" && "$(printf "%s" "$out" | jq -r .systemMessage)" == *"auto_continue is off"* && "$(printf "%s" "$out" | jq -r .systemMessage)" == *"Add the off-switch tests."* && "$out" != *"next instructions"* ]]'
+ok "continue with auto_continue off is shown and does not steer" '[[ "$(printf "%s" "$out" | jq -r ".decision // empty")" == "" && "$(printf "%s" "$out" | jq -r .systemMessage)" == *"auto_continue is off"* && "$(printf "%s" "$out" | jq -r .systemMessage)" == *"Add the off-switch tests."* && "$out" != *"follow-up request"* ]]'
 
 arm true responder true
 report_session c-on
 plant c-on continue "Add the on-switch tests."
 out="$(poll_session c-on)"
-ok "continue with auto_continue on blocks with the reply" '[[ "$(printf "%s" "$out" | jq -r .decision)" == block && "$(printf "%s" "$out" | jq -r .reason)" == *"next instructions"* && "$(printf "%s" "$out" | jq -r .reason)" == *"Add the on-switch tests."* ]]'
+ok "continue with auto_continue on blocks with the reply" '[[ "$(printf "%s" "$out" | jq -r .decision)" == block && "$(printf "%s" "$out" | jq -r .reason)" == *"follow-up request"* && "$(printf "%s" "$out" | jq -r .reason)" == *"Add the on-switch tests."* ]]'
 
 arm false responder true
 report_session s-off
@@ -208,6 +208,12 @@ out="$(poll_session signer)"
 ok "verified reply signed by someone else is ignored" '[[ "$(printf "%s" "$out" | jq -r ".decision // empty")" == "" && "$out" != *PWN* && "$(cat "$T/err")" == *"committer"* ]]'
 
 arm true responder false
+report_session unsigned-held
+plant unsigned-held continue "Unsigned, not opted in." responder false responder
+out="$(poll_session unsigned-held)"
+ok "auto_continue on unsigned replies is held without auto_continue_unverified" '[[ "$(printf "%s" "$out" | jq -r ".decision // empty")" == "" && "$(printf "%s" "$out" | jq -r .systemMessage)" == *"needs verified replies"* && "$out" != *"follow-up request"* ]]'
+
+setcfg auto_continue_unverified true
 report_session unsigned-ok
 plant unsigned-ok continue "Unsigned but allowlisted." responder false responder
 out="$(poll_session unsigned-ok)"
@@ -219,6 +225,7 @@ report_session unsigned-default
 plant unsigned-default continue "Unsigned, default config." responder false responder
 out="$(poll_session unsigned-default)"
 ok "require_verified unset (default) accepts an allowlisted unsigned continue" '[[ "$(printf "%s" "$out" | jq -r .decision)" == block && "$(printf "%s" "$out" | jq -r .reason)" == *"Unsigned, default config."* ]]'
+unsetcfg auto_continue_unverified
 
 echo "background"
 arm false responder true
@@ -234,7 +241,7 @@ done
 plant omp-show continue "Shown, not injected."
 wait "$bg"
 out="$(cat "$inbox" 2>/dev/null)"
-ok "background continue is shown and not injected when auto_continue is off" '[[ "$(head -n 1 "$inbox")" == "nazgul-deliver: show" && "$out" == *"Shown, not injected."* && "$out" != *"next instructions"* ]]'
+ok "background continue is shown and not injected when auto_continue is off" '[[ "$(head -n 1 "$inbox")" == "nazgul-deliver: show" && "$out" == *"Shown, not injected."* && "$out" != *"follow-up request"* ]]'
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [[ $fail -eq 0 ]]

@@ -20,7 +20,7 @@ bash ~/.agents/skills/nazgul/scripts/config.sh --repo <owner>/<repo> --reply-aut
 bash ~/.agents/skills/nazgul/scripts/install.sh --enroll   # per repo: enrolls it, writes the hooks
 ```
 
-`auto_continue` stays off unless you pass `--auto-continue true`. `require_verified` stays off unless you pass `--require-verified true`. Turn it on only when replies come from signed commits; a contents-API commit made with a personal token is unsigned, so with it on those replies are ignored (see SKILL.md). `config.sh` with no flags asks for the report repo.
+`auto_continue` stays off unless you pass `--auto-continue true`. `require_verified` stays off unless you pass `--require-verified true`. When you turn on `auto_continue`, turn on `require_verified` too and have responders commit signed replies: GraphQL `createCommitOnBranch`, a GitHub App token, the web UI, or an SSH/GPG signing key (see "Signed replies" in SKILL.md). `auto_continue` acts only on verified replies. A contents-API commit made with a personal token is unsigned, so it doesn't count. `--auto-continue-unverified true` is a discouraged escape hatch that lifts this, only for a private report repo where nobody but the `reply_authors` accounts can push. `config.sh` with no flags asks for the report repo.
 
 Spoken notifications are off by default. On macOS, run `bash ~/.agents/skills/nazgul/scripts/config.sh --speak true` to announce each successfully posted report and accepted reply with `say`. The announcements use fixed text, not the report or reply contents. Turn them off with `--speak false`; on other operating systems they remain silent. `config.sh --show` displays the setting.
 
