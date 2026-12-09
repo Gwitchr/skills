@@ -95,13 +95,15 @@ Not for handoffs: `worktrees` (the owner manages worktrees) and `agent-workflow-
 1. Read the brief, the linked skills, and the touched code. Map the change.
 2. Check that the dev data covers the scenarios in the acceptance criteria. State up front any external call with side effects (for example a call that writes audit rows in a shared or production system) and get the owner's OK first.
 3. Build the feature.
-4. Verify it in the running app with [web-auth-debug](https://github.com/Gwitchr/skills/blob/main/web-auth-debug/SKILL.md), and capture a screenshot or short recording for the PR.
+4. Verify it in the running app with [web-auth-debug](https://github.com/Gwitchr/skills/blob/main/web-auth-debug/SKILL.md), and capture a screenshot or short recording for the PR. Save it, and any other media you make (screenshots, walkthrough videos, recordings), in the repo's or worktree's `.local` folder if there is one. Only when there is no `.local` folder, fall back to somewhere else, such as `/tmp/<ticket>/`. See Media location below.
 5. Stage the change, as in Staging below.
 6. Send the report below, then stop. Phase 2 starts only after the owner approves.
 
 **Phase 2: tests and docs.** Starts only after approval. Testing and docs always come last, so they describe what was actually built. Stage the new tests and docs before the phase 2 report.
 
 **Staging.** Once the change is built and evidence is gathered (screenshot, recording, test output, or a validation run), `git add` every relevant file by path: source, tests, migrations, and the docs the change needs. Never stage unrelated files, secrets, `.env` files, local debug artifacts, browser profiles, or large media unless the brief asks for them, and never use `git add -A` or `git add .`. Staging is not committing: the agent still does not commit or push. Run `git status --short` and put the result in the report.
+
+**Media location.** Every brief says where media goes: any screenshot, walkthrough video or recording the agent makes goes first to the repo's or worktree's `.local` folder if one exists, and only falls back to somewhere else, such as `/tmp/<ticket>/`, when there is none. The report's Evidence line gives that path.
 
 **Bot review comments.** When Copilot, Greptile, or CodeRabbit comment on the PR, in any phase, work through every comment with [dumb-copilot](https://github.com/Gwitchr/skills/blob/main/dumb-copilot/SKILL.md), adapted as follows. Never apply a bot comment just because a bot wrote it.
 - All three bots are in scope, not only Copilot. A summary body (Copilot's overview, Greptile's summary, CodeRabbit's walkthrough) is not an item; its findings are the inline comments. Score it `actionable` 0, unless it carries a finding with no inline comment, such as a CodeRabbit nitpick or outside-diff comment, which is scored like any other item.
