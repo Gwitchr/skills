@@ -206,12 +206,12 @@ Personal tokens and verification. A file created with `PUT /repos/{owner}/{repo}
 
 A reply passes `require_verified` when GitHub shows its commit as Verified and the signer is the author or GitHub (`web-flow`). Any of these produces one:
 
-- **GraphQL `createCommitOnBranch`** (best for bots that reply through the API). GitHub authors the commit as the token's user, commits it as `web-flow`, and signs it when it supports signing for that token. Check the first reply: the mutation returns `commit { verification { verified } }`, or read `commit.verification` from `gh api repos/<owner>/<repo>/commits/<sha>`. Replace the contents-API `PUT` with:
+- **GraphQL `createCommitOnBranch`** (best for bots that reply through the API). GitHub authors the commit as the token's user, commits it as `web-flow`, and signs it when it supports signing for that token. Check every reply: request `commit { oid signature { isValid } }` in the mutation (its GraphQL `Commit` has no `verification` field), or check `verification.verified` with REST `GET /repos/{owner}/{repo}/commits/{oid}` (`gh api repos/<owner>/<repo>/commits/<oid> --jq .commit.verification`). Replace the contents-API `PUT` with:
 
   ```sh
   head="$(gh api repos/<owner>/<repo>/git/ref/heads/main --jq .object.sha)"
   jq -n --arg h "$head" --arg p "<path>/NNN_<responder>.md" --rawfile c reply.md '{
-    query: "mutation($b:CommittableBranch!,$h:GitObjectID!,$m:CommitMessage!,$f:FileChanges!){createCommitOnBranch(input:{branch:$b,expectedHeadOid:$h,message:$m,fileChanges:$f}){commit{oid verification{verified}}}}",
+    query: "mutation($b:CommittableBranch!,$h:GitObjectID!,$m:CommitMessage!,$f:FileChanges!){createCommitOnBranch(input:{branch:$b,expectedHeadOid:$h,message:$m,fileChanges:$f}){commit{oid signature{isValid}}}}",
     variables: {b: {repositoryNameWithOwner: "<owner>/<repo>", branchName: "main"}, h: $h,
       m: {headline: "<project>: NNN reply from <responder>"}, f: {additions: [{path: $p, contents: ($c | @base64)}]}}
   }' | gh api graphql --input -
