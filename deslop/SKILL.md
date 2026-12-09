@@ -17,6 +17,8 @@ TRIGGER when: writing or editing any prose deliverable (justifications, PR/commi
 
 ---
 
+See also: [`implementation-handoff`](../implementation-handoff/SKILL.md), which requires this skill for every handoff, PR description, and doc a coding agent writes.
+
 ## Hard rules
 
 ### 1. No em dashes

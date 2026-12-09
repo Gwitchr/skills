@@ -15,11 +15,14 @@ TRIGGER when: a web app calls an authenticated API and a request, response, cons
 
 > **Precedence.** Project conventions in `AGENTS.md` or `CLAUDE.md` win, including a project's own debugging workflow.
 
+See also: [`implementation-handoff`](../implementation-handoff/SKILL.md), which makes this skill the way coding agents verify work and capture screenshots, and sets the one-profile-per-PR rule.
+
 ## Hard rules
 
 - Never bypass the app's sign-in, add mock authentication, or special-case a route for local testing. The bug under investigation lives in the real flow, whatever OAuth or OpenID Connect provider backs it; a mocked flow hides it.
 - Never extract, store, reuse, or echo credentials. Cookies and tokens stay inside the browser; when quoting a request in any output, redact the values of `Authorization` and `Cookie` headers.
 - Never attach to the user's everyday browser or reuse its profile. A throwaway profile keeps their real sessions out of reach and makes cleanup one deletion.
+- Profile lifetime. A standalone debugging run uses one throwaway profile and deletes it at the end (steps 2 and 6). Work under an [`implementation-handoff`](../implementation-handoff/SKILL.md) brief keeps one profile per PR instead, and that rule wins: create `${TMPDIR:-/tmp}/debug-browser-profile-<pr>` on the PR's first run, reuse it on later runs, detach and kill its Chrome at the end of each run, and delete it only when the PR closes. Delete only a profile you created.
 - Sign-in belongs to the user. Never ask for credentials and never type them.
 - Only navigate the session to the app under investigation: a local origin, or the deployed dev or staging environment the user names. The redirect the app itself performs to its sign-in provider is expected; unrelated sites are never the agent's navigation target, and production only when the user explicitly asks for it.
 - This workflow inspects the app at the browser boundary. When an API request fails, read that request and its response here instead of querying the database behind the API; the browser shows what the app actually sent.
@@ -34,8 +37,8 @@ TRIGGER when: a web app calls an authenticated API and a request, response, cons
 
 ## Workflow
 
-1. When debugging a local run, start the frontend (and the API, when the bug needs a local one) the way the project's own docs say to; a deployed dev or staging app needs no setup.
-2. Open Chrome with a fresh throwaway profile and a CDP endpoint. Delete any leftover profile first, so an earlier run's signed-in session never leaks into this one. Pick the mode before sign-in, because a signed-in session does not survive relaunching the same profile in the other mode. On macOS:
+1. When debugging a local run, start the frontend (and the API, when the bug needs a local one) the way the project's own docs say to; a deployed dev or staging app needs no setup. Under an `implementation-handoff` brief, never start a server: use the instance the owner runs, and hold if it is not reachable.
+2. Open Chrome with a fresh throwaway profile and a CDP endpoint. Delete any leftover profile first, so an earlier run's signed-in session never leaks into this one. For PR work, reuse that PR's profile instead (see Profile lifetime) and skip the `rm -rf`. Pick the mode before sign-in, because a signed-in session does not survive relaunching the same profile in the other mode. On macOS:
 
    ```sh
    # A. Sign-in is scripted (the project prints a magic link): no window at all.
@@ -77,7 +80,7 @@ TRIGGER when: a web app calls an authenticated API and a request, response, cons
 
    These commands, like `goto` and `click`, leave a headed window where it is. Remember the redaction rule when quoting any of this output.
 
-6. When finished, detach (this leaves the browser running), kill the debug Chrome by its profile path, and delete the throwaway profile so no signed-in session survives the debugging. A headless Chrome has no window for the user to quit, so the kill covers both variants; the pattern includes the full profile path so the user's own Chrome is never matched:
+6. When finished, detach (this leaves the browser running), kill the debug Chrome by its profile path, and delete the throwaway profile so no signed-in session survives the debugging. For PR work, keep the PR's profile and run the `rm -rf` only when the PR closes. A headless Chrome has no window for the user to quit, so the kill covers both variants; the pattern includes the full profile path so the user's own Chrome is never matched:
 
    ```sh
    playwright-cli -s=debug-browser detach
