@@ -31,6 +31,8 @@ Use these sections, in this order, and omit none. Write them to the [deslop](htt
 
 Leave out repo, worktree, and branch setup. The owner creates the worktree and branch before starting the agent.
 
+Deliver the whole brief to the owner as one copy-paste fenced block, so it can be pasted into the agent in a single copy. Use a four-backtick fence so the brief's own code blocks stay inside it. Put any note for the owner outside the block (Luis, 2026-12-15).
+
 A handoff offered as ready to start has no open questions. Pick a sensible default for every non-blocking call and state it in the brief. If something truly needs an answer first, do not hand it off; list it as not ready.
 
 ## Blast radius
