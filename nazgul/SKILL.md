@@ -160,11 +160,21 @@ speak=false
 
 [project "/abs/path/to/<name>.git"]
 slug=<slug>        # optional; default: the repo name without .git
+repo=<owner>/<repo>  # optional; this project's report repo, instead of the top-level one
+```
+
+Several report repos: put the default `repo=` at the top and, in a project's section, a `repo=` that sends only that project to another report repo. Order: `NAZGUL_REPO`, then the project's `repo=`, then the top-level `repo=`. An empty or missing project `repo=` falls back to the top level, so existing configs behave as before.
+
+```ini
+repo=Gwitchr/barad-dur
+
+[project "/Users/me/dev/orbit/.git"]
+repo=n12estudio/barad-dur
 ```
 
 | Key | Where | Default | Meaning |
 |---|---|---|---|
-| `repo` | top | none | Report repo, `owner/repo`. Without it nazgul is off. |
+| `repo` | top or project | none | Report repo, `owner/repo`. The project value wins over the top-level one. With neither (and no `NAZGUL_REPO`) nazgul is off. |
 | `skip_paths` | top | empty | Colon-separated folders where nazgul does nothing, enrolled or not |
 | `reply_authors` | top | empty | Comma-separated GitHub logins. A reply counts only when the commit that last wrote it has one of these as `author.login`. Empty: no reply is acted on. |
 | `auto_continue` | top | false | `true`: a continue reply is the agent's next instructions. Any other value, including unset: the reply is shown to the user and the session ends. |
@@ -178,7 +188,7 @@ slug=<slug>        # optional; default: the repo name without .git
 
 | Variable | Effect |
 |---|---|
-| `NAZGUL_REPO` | Overrides `repo` |
+| `NAZGUL_REPO` | Overrides `repo`, top-level and per-project |
 | `NAZGUL_OFF=1` | Turns nazgul off for this process, for example an interactive session |
 | `NAZGUL_CONFIG` | Path of the user config file |
 | `NAZGUL_POLL_TRIES`, `NAZGUL_POLL_INTERVAL` | Override the poll settings |

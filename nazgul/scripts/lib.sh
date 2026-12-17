@@ -198,7 +198,10 @@ nz_load() {
   [[ -n "$NZ_ROOT" ]] || return 1
   NZ_COMMON="$(nz_common "$NZ_ROOT")" || return 1
   nz_enrolled "$NZ_COMMON" || return 1
-  NZ_REPO="${NAZGUL_REPO:-$(nz_cfg "" repo)}"
+  # Report repo precedence: NAZGUL_REPO, then repo= in this repo's [project] section, then the top-level repo=.
+  v="$(nz_cfg "$NZ_COMMON" repo)" || v=""
+  [[ -n "$v" ]] || v="$(nz_cfg "" repo)" || v=""
+  NZ_REPO="${NAZGUL_REPO:-$v}"
   [[ "$NZ_REPO" =~ $re ]] || return 1
   NZ_SKIP="$(nz_cfg "" skip_paths)"
   nz_skipped "$dir" && return 1

@@ -63,13 +63,15 @@ if [[ $show -eq 1 ]]; then
     [[ -n "$p" ]] || continue
     n=$((n + 1))
     s="$(nz_cfg "$p" slug)" || s="$(nz_default_slug "$p")"
-    printf '  %-20s %s%s\n' "$s" "$p" "$([[ -d "$p" ]] || printf ' (missing)')"
+    pr="$(nz_cfg "$p" repo)" || pr=""
+    printf '  %-20s %s%s%s\n' "$s" "$p" "$([[ -d "$p" ]] || printf ' (missing)')" "$([[ -n "$pr" ]] && printf ' -> %s' "$pr")"
   done < <(nz_projects)
   [[ $n -gt 0 ]] || printf '  none; run install.sh --enroll inside a repo\n'
   here="$(git -C "$cwd" rev-parse --show-toplevel >/dev/null 2>&1 && nz_common "$cwd")"
   if nz_load "$cwd"; then
     printf 'here:          on in %s\n' "$NZ_ROOT"
     printf '  project:     %s\n' "$NZ_PROJECT"
+    printf '  report repo: %s\n' "$NZ_REPO"
     printf '  branch:      %s\n' "$NZ_BRANCH"
     printf '  max rounds:  %s\n' "$NZ_MAX_ROUNDS"
     printf '  poll:        %s tries, %ss apart\n' "$NZ_POLL_TRIES" "$NZ_POLL_INTERVAL"
@@ -81,7 +83,7 @@ if [[ $show -eq 1 ]]; then
     if [[ "${NAZGUL_OFF:-}" == 1 ]]; then why="NAZGUL_OFF=1"
     elif [[ -z "$here" ]]; then why="not inside a git work tree"
     elif ! nz_enrolled "$here"; then why="this repo is not enrolled: $here"
-    elif [[ -z "${NAZGUL_REPO:-$(nz_cfg "" repo)}" ]]; then why="no report repo; run config.sh"
+    elif [[ -z "${NAZGUL_REPO:-$(nz_cfg "$here" repo)$(nz_cfg "" repo)}" ]]; then why="no report repo; run config.sh"
     else why="under a skip path, or the report repo name is not owner/repo"; fi
     printf 'here:          off (%s)\n' "$why"
   fi

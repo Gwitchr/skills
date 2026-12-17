@@ -243,5 +243,29 @@ wait "$bg"
 out="$(cat "$inbox" 2>/dev/null)"
 ok "background continue is shown and not injected when auto_continue is off" '[[ "$(head -n 1 "$inbox")" == "nazgul-deliver: show" && "$out" == *"Shown, not injected."* && "$out" != *"follow-up request"* ]]'
 
+echo "per-project repo"
+mkdir -p "$FAKE_GH_ROOT/owner/n12reports"
+projrepo() { (. "$S/lib.sh"; nz_cfg_edit set "$PC" repo "$1"); }
+unprojrepo() { (. "$S/lib.sh"; nz_cfg_edit unset "$PC" repo); }
+rr() { (cd "$P" && body | bash "$S/report.sh" --agent claude --session "$1" --summary "$1" >/dev/null 2>&1); }
+arm false responder true
+git -C "$P" checkout -q -b t-pr-global
+rr pr-global
+ok "no per-project repo: the top-level repo= still receives the report" '[[ -n "$(ls "$FAKE_GH_ROOT/owner/reports/projects/widget/threads" 2>/dev/null | grep t-pr-global)" ]]'
+projrepo owner/n12reports
+git -C "$P" checkout -q -b t-pr-proj
+rr pr-proj
+ok "per-project repo= wins over the top-level repo=" '[[ -n "$(ls "$FAKE_GH_ROOT/owner/n12reports/projects/widget/threads" 2>/dev/null | grep t-pr-proj)" && -z "$(ls "$FAKE_GH_ROOT/owner/reports/projects/widget/threads" 2>/dev/null | grep t-pr-proj)" ]]'
+git -C "$P" checkout -q -b t-pr-env
+(cd "$P" && body | NAZGUL_REPO=owner/reports bash "$S/report.sh" --agent claude --session pr-env --summary pr-env >/dev/null 2>&1)
+ok "NAZGUL_REPO wins over per-project repo=" '[[ -n "$(ls "$FAKE_GH_ROOT/owner/reports/projects/widget/threads" 2>/dev/null | grep t-pr-env)" && -z "$(ls "$FAKE_GH_ROOT/owner/n12reports/projects/widget/threads" 2>/dev/null | grep t-pr-env)" ]]'
+out="$(bash "$S/config.sh" --show --cwd "$P" 2>/dev/null)"
+ok "config.sh --show names the per-project repo" '[[ "$out" == *"-> owner/n12reports"* && "$out" == *"report repo: owner/n12reports"* ]]'
+projrepo ""
+git -C "$P" checkout -q -b t-pr-empty
+rr pr-empty
+ok "an empty per-project repo= falls back to the top-level repo=" '[[ -n "$(ls "$FAKE_GH_ROOT/owner/reports/projects/widget/threads" 2>/dev/null | grep t-pr-empty)" ]]'
+unprojrepo
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [[ $fail -eq 0 ]]
